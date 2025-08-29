@@ -80,6 +80,17 @@
       >
         Review last attempt
       </button>
+
+      <button
+        mat-stroked-button
+        (click)="terminateOngoingAttempt()"
+      >
+        <mat-icon style="width: 20px; height: 20px; font-size: 20px" aria-label="Launch icon">
+          block
+        </mat-icon>
+        Terminate attempt
+      </button>
+
       <button
         mat-stroked-button
         (click)="requestExtraAttempt()"

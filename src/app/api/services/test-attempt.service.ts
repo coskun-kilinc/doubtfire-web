@@ -1,12 +1,12 @@
-import {Injectable} from '@angular/core';
-import {CachedEntityService} from 'ngx-entity-service';
+import { Injectable } from '@angular/core';
+import { CachedEntityService } from 'ngx-entity-service';
 import API_URL from 'src/app/config/constants/apiURL';
-import {Task, TestAttempt} from 'src/app/api/models/doubtfire-model';
-import {Observable} from 'rxjs';
-import {AppInjector} from 'src/app/app-injector';
-import {DoubtfireConstants} from 'src/app/config/constants/doubtfire-constants';
-import {AlertService} from 'src/app/common/services/alert.service';
-import {HttpClient} from '@angular/common/http';
+import { Task, TestAttempt } from 'src/app/api/models/doubtfire-model';
+import { Observable } from 'rxjs';
+import { AppInjector } from 'src/app/app-injector';
+import { DoubtfireConstants } from 'src/app/config/constants/doubtfire-constants';
+import { AlertService } from 'src/app/common/services/alert.service';
+import { HttpClient } from '@angular/common/http';
 
 @Injectable()
 export class TestAttemptService extends CachedEntityService<TestAttempt> {
@@ -59,6 +59,28 @@ export class TestAttemptService extends CachedEntityService<TestAttempt> {
         next: (_data) => {
           (AppInjector.get(AlertService) as AlertService).success(
             'Attempt pass status successfully overridden.',
+            6000,
+          );
+        },
+        error: (message) => {
+          (AppInjector.get(AlertService) as AlertService).error(message, 6000);
+        },
+      });
+  }
+
+
+  public terminateAttempt(testAttemptId: number): void {
+    const http = AppInjector.get(HttpClient);
+
+    http
+      .patch(
+        `${AppInjector.get(DoubtfireConstants).API_URL}/test_attempts/${testAttemptId}`,
+        { terminated: true },
+      )
+      .subscribe({
+        next: (_data) => {
+          (AppInjector.get(AlertService) as AlertService).success(
+            'Attempt successfully terminated.',
             6000,
           );
         },

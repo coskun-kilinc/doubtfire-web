@@ -1,6 +1,6 @@
-import {Component, Input, OnChanges, SimpleChanges} from '@angular/core';
-import {Task, User, UserService} from 'src/app/api/models/doubtfire-model';
-import {ScormExtensionModalService} from 'src/app/common/modals/scorm-extension-modal/scorm-extension-modal.service';
+import { Component, Input, OnChanges, SimpleChanges } from '@angular/core';
+import { Task, User, UserService, TestAttempt, TestAttemptService } from 'src/app/api/models/doubtfire-model';
+import { ScormExtensionModalService } from 'src/app/common/modals/scorm-extension-modal/scorm-extension-modal.service';
 
 @Component({
   selector: 'f-task-scorm-card',
@@ -12,10 +12,12 @@ export class TaskScormCardComponent implements OnChanges {
   attemptsLeft: number;
   isPassed: boolean;
   user: User;
+  hasOpenAttempt?: TestAttempt;
 
   constructor(
     private extensions: ScormExtensionModalService,
     private userService: UserService,
+    private testAttemptService: TestAttemptService,
   ) {
     this.user = this.userService.currentUser;
   }
@@ -29,6 +31,7 @@ export class TaskScormCardComponent implements OnChanges {
       this.task?.fetchTestAttempts().subscribe((_) => {
         this.getAttemptsLeft();
         if (this.task.latestCompletedTestAttempt) this.isPassed = this.task.scormPassed;
+        this.openAttempt();
       });
     }
   }
@@ -47,6 +50,14 @@ export class TaskScormCardComponent implements OnChanges {
     return this.user !== this.task.project.student;
   }
 
+  openAttempt(): boolean {
+    this.hasOpenAttempt = this.task.testAttemptCache.currentValues.find(
+      (attempt) => !attempt.terminated,
+    );
+    return !!this.hasOpenAttempt;
+  }
+
+
   launchScormPlayer(): void {
     this.task.launchScormPlayer();
   }
@@ -58,6 +69,25 @@ export class TaskScormCardComponent implements OnChanges {
   requestExtraAttempt(): void {
     this.extensions.show(this.task, () => {
       this.task.refresh();
+    });
+  }
+
+  terminateOngoingAttempt(): void {
+    const attempt = this.task.testAttemptCache.currentValues.find(
+      (a) => !a.terminated,
+    );
+    if (!attempt) {
+      console.warn("No ongoing attempt to terminate");
+      console.log(this.task.testAttemptCache.currentValues);
+      return;
+    }
+    this.testAttemptService.terminateAttempt(attempt.id);
+    this.task.fetchTestAttempts().subscribe(() => {
+      this.getAttemptsLeft();
+      if (this.task.latestCompletedTestAttempt) this.isPassed = this.task.scormPassed;
+      this.hasOpenAttempt = this.task.testAttemptCache.currentValues.find(
+        (a) => !a.terminated,
+      );
     });
   }
 }
