@@ -1,6 +1,8 @@
 import { Component, Input, OnChanges, SimpleChanges } from '@angular/core';
 import { Task, User, UserService, TestAttempt, TestAttemptService } from 'src/app/api/models/doubtfire-model';
 import { ScormExtensionModalService } from 'src/app/common/modals/scorm-extension-modal/scorm-extension-modal.service';
+import { map, take } from 'rxjs/operators';
+import { Observable, firstValueFrom } from 'rxjs';
 
 @Component({
   selector: 'f-task-scorm-card',
@@ -13,6 +15,8 @@ export class TaskScormCardComponent implements OnChanges {
   isPassed: boolean;
   user: User;
   currentAttempt?: TestAttempt;
+
+  private launchingScorm: boolean = false;
 
   constructor(
     private extensions: ScormExtensionModalService,
@@ -35,6 +39,9 @@ export class TaskScormCardComponent implements OnChanges {
     }
   }
 
+  private refreshAttempts$() { this.task.testAttemptCache?.clear(); return this.task.fetchTestAttempts(); }
+
+
   getAttemptsLeft(): void {
     if (this.task.definition.scormAttemptLimit != 0) {
       const attempts = this.task.testAttemptCache.currentValues;
@@ -49,30 +56,41 @@ export class TaskScormCardComponent implements OnChanges {
     return this.user !== this.task.project.student;
   }
 
-  hasOpenAttempt(): boolean {
-    const attempts = this.task.testAttemptCache.currentValues;
-    this.currentAttempt = attempts.find(a => !a.terminated);
-
-    if (!this.currentAttempt) {
-      console.debug(`${this.task.definition.name}: false`);
-      return false;
-    }
-
-    console.debug(`${this.task.definition.name}: true`);
-    return true;
+  hasOpenAttempt$(): Observable<boolean> {
+    return this.task.fetchTestAttempts().pipe(
+      map(atts => {
+        this.currentAttempt = atts.find(a => !a.terminated);
+        const open = !!this.currentAttempt;
+        return open;
+      })
+    );
   }
 
-
-  launchScormPlayer(): void {
-    const attempts = this.task.testAttemptCache?.currentValues ?? [];
-    if (attempts.length > 0) {
-      console.debug(`Attempts: ${attempts.values()}`);
+  async launchScormPlayer(): Promise<void> {
+    if (this.launchingScorm) return;
+    this.launchingScorm = true;
+    try {
+      const open = await firstValueFrom(this.hasOpenAttempt$());
+      if (open) {
+        return;
+      }
+      this.task.launchScormPlayer(); // runs only after fresh check
+      this.refreshAttempts$();
     }
-
-    console.debug(`Launching numbas attempt for task: ${this.task.definition.name} (${attempts.length})`);
-    this.task.launchScormPlayer();
-    console.debug(`After launching: ${this.task.testAttemptCache?.currentValues}`);
+    finally {
+      this.launchingScorm = false;
+    }
   }
+
+  /* launchScormPlayer(): void {
+    this.hasOpenAttempt$().pipe(take(1)).subscribe(open => {
+      if (open) {
+        console.debug('Open attempt detected.');
+        return;
+      }
+      this.task.launchScormPlayer();
+    });
+  } */
 
   reviewLatestCompletedAttempt(): void {
     this.task.latestCompletedTestAttempt.review();
@@ -102,11 +120,6 @@ export class TaskScormCardComponent implements OnChanges {
 
       this.testAttemptService.terminateAttempt(attempt);
 
-      this.task.fetchTestAttempts().subscribe(() => {
-        this.getAttemptsLeft();
-        if (this.task.latestCompletedTestAttempt) this.isPassed = this.task.scormPassed;
-        this.hasOpenAttempt();
-      });
     });
   }
 
