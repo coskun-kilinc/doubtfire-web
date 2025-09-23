@@ -12,7 +12,7 @@ export class TaskScormCardComponent implements OnChanges {
   attemptsLeft: number;
   isPassed: boolean;
   user: User;
-  hasOpenAttempt?: TestAttempt;
+  currentAttempt?: TestAttempt;
 
   constructor(
     private extensions: ScormExtensionModalService,
@@ -31,7 +31,6 @@ export class TaskScormCardComponent implements OnChanges {
       this.task?.fetchTestAttempts().subscribe((_) => {
         this.getAttemptsLeft();
         if (this.task.latestCompletedTestAttempt) this.isPassed = this.task.scormPassed;
-        this.openAttempt();
       });
     }
   }
@@ -50,16 +49,29 @@ export class TaskScormCardComponent implements OnChanges {
     return this.user !== this.task.project.student;
   }
 
-  openAttempt(): boolean {
-    this.hasOpenAttempt = this.task.testAttemptCache.currentValues.find(
-      (attempt) => !attempt.terminated,
-    );
-    return !!this.hasOpenAttempt;
+  hasOpenAttempt(): boolean {
+    const attempts = this.task.testAttemptCache.currentValues;
+    this.currentAttempt = attempts.find(a => !a.terminated);
+
+    if (!this.currentAttempt) {
+      console.debug(`${this.task.definition.name}: false`);
+      return false;
+    }
+
+    console.debug(`${this.task.definition.name}: true`);
+    return true;
   }
 
 
   launchScormPlayer(): void {
+    const attempts = this.task.testAttemptCache?.currentValues ?? [];
+    if (attempts.length > 0) {
+      console.debug(`Attempts: ${attempts.values()}`);
+    }
+
+    console.debug(`Launching numbas attempt for task: ${this.task.definition.name} (${attempts.length})`);
     this.task.launchScormPlayer();
+    console.debug(`After launching: ${this.task.testAttemptCache?.currentValues}`);
   }
 
   reviewLatestCompletedAttempt(): void {
@@ -72,22 +84,28 @@ export class TaskScormCardComponent implements OnChanges {
     });
   }
 
+
   terminateOngoingAttempt(): void {
-    const attempt = this.task.testAttemptCache.currentValues.find(
-      (a) => !a.terminated,
-    );
+    const attempts = this.task.testAttemptCache.currentValues;
+    if (attempts.length === 0) {
+      console.debug("No attempts to terminate. You shouldn't be here.");
+      return;
+    }
+    let attempt = attempts.find(a => !a.terminated);
+
     if (!attempt) {
-      console.warn("No ongoing attempt to terminate");
+      console.warn('No ongoing attempt to terminate');
       console.log(this.task.testAttemptCache.currentValues);
       return;
     }
-    this.testAttemptService.terminateAttempt(attempt.id);
+
+    this.testAttemptService.terminateAttempt(attempt);
+
     this.task.fetchTestAttempts().subscribe(() => {
       this.getAttemptsLeft();
       if (this.task.latestCompletedTestAttempt) this.isPassed = this.task.scormPassed;
-      this.hasOpenAttempt = this.task.testAttemptCache.currentValues.find(
-        (a) => !a.terminated,
-      );
+      this.hasOpenAttempt();
     });
   }
+
 }
