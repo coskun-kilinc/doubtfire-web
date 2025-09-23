@@ -72,6 +72,14 @@ export class TestAttemptService extends CachedEntityService<TestAttempt> {
   public terminateAttempt(testAttempt: TestAttempt): void {
     const http = AppInjector.get(HttpClient);
 
+    if (testAttempt.terminated) {
+      (AppInjector.get(AlertService) as AlertService).message(
+        'Attempt has already been terminated.',
+        6000,
+      );
+      return;
+    }
+
     let datamodel: Record<string, unknown> = {};
 
     if (testAttempt.cmiDatamodel) {
@@ -85,7 +93,7 @@ export class TestAttemptService extends CachedEntityService<TestAttempt> {
     datamodel['cmi.completion_status'] = 'completed';
 
     http
-      .patch(
+      .patch<TestAttempt>(
         `${AppInjector.get(DoubtfireConstants).API_URL}/test_attempts/${testAttempt.id}`,
         {
           terminated: true,
@@ -93,7 +101,20 @@ export class TestAttemptService extends CachedEntityService<TestAttempt> {
         },
       )
       .subscribe({
-        next: (_data) => {
+        next: (response) => {
+          if (!response?.terminated) {
+            (AppInjector.get(AlertService) as AlertService).message(
+              'Attempt was not terminated. Refresh and try again.',
+              6000,
+            );
+            return;
+          }
+
+          testAttempt.terminated = true;
+          testAttempt.cmiDatamodel = response.cmiDatamodel;
+          testAttempt.completionStatus = response.completionStatus;
+          testAttempt.successStatus = response.successStatus;
+
           (AppInjector.get(AlertService) as AlertService).success(
             'Attempt successfully terminated.',
             6000,
