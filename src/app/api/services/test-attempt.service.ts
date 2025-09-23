@@ -69,13 +69,28 @@ export class TestAttemptService extends CachedEntityService<TestAttempt> {
   }
 
 
-  public terminateAttempt(testAttemptId: number): void {
+  public terminateAttempt(testAttempt: TestAttempt): void {
     const http = AppInjector.get(HttpClient);
+
+    let datamodel: Record<string, unknown> = {};
+
+    if (testAttempt.cmiDatamodel) {
+      try {
+        datamodel = JSON.parse(testAttempt.cmiDatamodel);
+      } catch (error) {
+        console.warn('Unable to parse SCORM datamodel when terminating attempt', error);
+      }
+    }
+
+    datamodel['cmi.completion_status'] = 'completed';
 
     http
       .patch(
-        `${AppInjector.get(DoubtfireConstants).API_URL}/test_attempts/${testAttemptId}`,
-        { terminated: true },
+        `${AppInjector.get(DoubtfireConstants).API_URL}/test_attempts/${testAttempt.id}`,
+        {
+          terminated: true,
+          cmi_datamodel: JSON.stringify(datamodel),
+        },
       )
       .subscribe({
         next: (_data) => {

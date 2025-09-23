@@ -1,7 +1,7 @@
-import {Injectable} from '@angular/core';
-import {UserService} from './user.service';
+import { Injectable } from '@angular/core';
+import { UserService } from './user.service';
 import API_URL from 'src/app/config/constants/apiURL';
-import {ScormDataModel, ScormPlayerContext} from 'src/app/api/models/doubtfire-model';
+import { ScormDataModel, ScormPlayerContext } from 'src/app/api/models/doubtfire-model';
 
 @Injectable({
   providedIn: 'root',
@@ -107,7 +107,8 @@ export class ScormAdapterService {
       const latestSession = JSON.parse(this.xhr.responseText);
       // console.log('Latest exam session:', latestSession);
       this.context.attemptId = latestSession.id;
-      if (latestSession.completion_status) {
+
+      if (latestSession.completion_status || latestSession.terminated) {
         startNewTest = true;
       }
     } else {
