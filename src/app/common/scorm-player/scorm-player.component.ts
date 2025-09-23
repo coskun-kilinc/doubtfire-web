@@ -63,9 +63,14 @@ export class ScormPlayerComponent implements OnInit {
 
   private setupScorm(token: string): void {
     this.scormAdapter.mode = this.mode;
+    this.scormAdapter.onTerminatedAttempt = undefined;
     if (this.mode === 'normal') {
       this.scormAdapter.projectId = this.projectId;
       this.scormAdapter.taskDefId = this.taskDefId;
+      this.scormAdapter.onTerminatedAttempt = () => {
+        window.alert('This SCORM attempt has been terminated. This window will now close.');
+        window.close();
+      };
     } else if (this.mode === 'review') {
       this.scormAdapter.testAttemptId = this.testAttemptId;
     }

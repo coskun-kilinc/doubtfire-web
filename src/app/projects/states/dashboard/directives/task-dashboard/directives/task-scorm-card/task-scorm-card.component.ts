@@ -86,25 +86,27 @@ export class TaskScormCardComponent implements OnChanges {
 
 
   terminateOngoingAttempt(): void {
-    const attempts = this.task.testAttemptCache.currentValues;
-    if (attempts.length === 0) {
-      console.debug("No attempts to terminate. You shouldn't be here.");
-      return;
-    }
-    let attempt = attempts.find(a => !a.terminated);
+    this.task.fetchTestAttempts().subscribe((attempts) => {
+      if (!attempts || attempts.length === 0) {
+        console.debug("No attempts to terminate. You shouldn't be here.");
+        return;
+      }
 
-    if (!attempt) {
-      console.warn('No ongoing attempt to terminate');
-      console.log(this.task.testAttemptCache.currentValues);
-      return;
-    }
+      const attempt = attempts.find((a) => !a.terminated);
 
-    this.testAttemptService.terminateAttempt(attempt);
+      if (!attempt) {
+        console.warn('No ongoing attempt to terminate');
+        console.log(this.task.testAttemptCache.currentValues);
+        return;
+      }
 
-    this.task.fetchTestAttempts().subscribe(() => {
-      this.getAttemptsLeft();
-      if (this.task.latestCompletedTestAttempt) this.isPassed = this.task.scormPassed;
-      this.hasOpenAttempt();
+      this.testAttemptService.terminateAttempt(attempt);
+
+      this.task.fetchTestAttempts().subscribe(() => {
+        this.getAttemptsLeft();
+        if (this.task.latestCompletedTestAttempt) this.isPassed = this.task.scormPassed;
+        this.hasOpenAttempt();
+      });
     });
   }
 

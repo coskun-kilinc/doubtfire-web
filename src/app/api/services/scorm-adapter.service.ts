@@ -10,6 +10,8 @@ export class ScormAdapterService {
   private dataModel: ScormDataModel;
   private context: ScormPlayerContext;
   private xhr: XMLHttpRequest;
+  private terminationMonitorId?: number;
+  public onTerminatedAttempt?: () => void;
 
   constructor(private userService: UserService) {
     this.dataModel = new ScormDataModel();
@@ -40,6 +42,8 @@ export class ScormAdapterService {
   destroy() {
     this.dataModel = new ScormDataModel();
     this.context.state = 'Uninitialized';
+    this.stopTerminationMonitor();
+    this.onTerminatedAttempt = undefined;
   }
 
   Initialize(): string {
@@ -125,6 +129,12 @@ export class ScormAdapterService {
       const currentSession = JSON.parse(this.xhr.responseText);
       // console.log('Current exam session:', currentSession);
       this.context.attemptId = currentSession.id;
+
+      if (currentSession.terminated) {
+        this.notifyTerminatedAttempt();
+        return 'false';
+      }
+
       this.dataModel.restore(currentSession.cmi_datamodel);
       // console.log(this.dataModel.dump());
     } else {
@@ -143,9 +153,13 @@ export class ScormAdapterService {
       this.context.attemptId = currentSession.id;
       this.dataModel.restore(currentSession.cmi_datamodel);
       // console.log(this.dataModel.dump());
+
+      this.persistCurrentDataModelSnapshot();
     }
 
     this.context.state = 'Initialized';
+    this.context.errorCode = 0;
+    this.startTerminationMonitor();
     return 'true';
   }
 
@@ -178,6 +192,8 @@ export class ScormAdapterService {
     // all done, clearing datamodel and setting state to terminated
     this.dataModel = new ScormDataModel();
     this.context.state = 'Terminated';
+    this.context.errorCode = 0;
+    this.stopTerminationMonitor();
     return 'true';
   }
 
@@ -280,5 +296,96 @@ export class ScormAdapterService {
     // TODO: implement this
     // console.log(`API_1484_11: GetDiagnostic:`, errorCode);
     return 'GetDiagnostic is currently not implemented';
+  }
+
+  private notifyTerminatedAttempt(): void {
+    if (this.context.state === 'Terminated') {
+      if (this.onTerminatedAttempt) {
+        const callback = this.onTerminatedAttempt;
+        this.onTerminatedAttempt = undefined;
+        callback();
+      }
+      return;
+    }
+
+    this.stopTerminationMonitor();
+    this.context.state = 'Terminated';
+    this.context.errorCode = 104;
+    this.dataModel = new ScormDataModel();
+
+    if (this.onTerminatedAttempt) {
+      const callback = this.onTerminatedAttempt;
+      this.onTerminatedAttempt = undefined;
+      callback();
+      return;
+    }
+
+    window.alert('This SCORM attempt has been terminated. This window will now close.');
+    const fallbackWindow = window.open('', '_self');
+    fallbackWindow?.close();
+    window.close();
+  }
+
+  /**
+   * NOTE: Blocking version of `Commit`.
+   * Runs immediately after creating a fresh attempt.
+   * Prevents students from starting another attempt before the player writes anything.
+   */
+  private persistCurrentDataModelSnapshot(): void {
+    if (!this.context.attemptId) return;
+
+    const snapshotRequest = new XMLHttpRequest();
+    snapshotRequest.open('PATCH', `${API_URL}/test_attempts/${this.context.attemptId}`, false);
+    snapshotRequest.setRequestHeader('Auth-Token', this.context.user.authenticationToken);
+    snapshotRequest.setRequestHeader('Username', this.context.user.username);
+    snapshotRequest.setRequestHeader('Content-Type', 'application/json');
+    const requestData = {
+      cmi_datamodel: JSON.stringify(this.dataModel.dump()),
+    };
+    snapshotRequest.send(JSON.stringify(requestData));
+  }
+
+  private startTerminationMonitor(): void {
+    if (this.context.mode !== 'normal') return;
+    this.stopTerminationMonitor();
+
+    this.terminationMonitorId = window.setInterval(() => {
+      if (!this.context.attemptId || this.context.state !== 'Initialized') return;
+
+      const statusRequest = new XMLHttpRequest();
+      statusRequest.open(
+        'GET',
+        `${API_URL}/projects/${this.context.projectId}/task_def_id/${this.context.taskDefId}/test_attempts/latest`,
+        true,
+      );
+      statusRequest.setRequestHeader('Auth-Token', this.context.user.authenticationToken);
+      statusRequest.setRequestHeader('Username', this.context.user.username);
+      statusRequest.onload = () => {
+        if (statusRequest.status === 200) {
+          try {
+            const latest = JSON.parse(statusRequest.responseText);
+            if (latest && latest.id === this.context.attemptId && latest.terminated) {
+              this.notifyTerminatedAttempt();
+            }
+          } catch (_error) {
+            // swallow JSON parse issues to avoid interrupting the session
+          }
+        } else if (statusRequest.status === 404) {
+          this.notifyTerminatedAttempt();
+        }
+      };
+      statusRequest.onerror = () => {
+        // network issue detected, stop monitoring on failure to avoid noise
+        this.stopTerminationMonitor();
+      };
+      statusRequest.send();
+    }, 5000);
+  }
+
+  private stopTerminationMonitor(): void {
+    if (this.terminationMonitorId !== undefined) {
+      window.clearInterval(this.terminationMonitorId);
+      this.terminationMonitorId = undefined;
+    }
   }
 }
